@@ -123,8 +123,8 @@ python -m build
 
 # Output will be in dist/
 ls dist/
-# pytomlpp-1.1.0-cp312-cp312-macosx_*.whl
-# pytomlpp-1.1.0.tar.gz
+# pytomlpp-1.1.1-cp312-cp312-macosx_*.whl
+# pytomlpp-1.1.1.tar.gz
 ```
 
 ### Using pip (Development)
