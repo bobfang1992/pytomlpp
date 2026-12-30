@@ -96,6 +96,26 @@ py::dict loads(std::string_view toml_string) {
   }
 }
 
+// toml++ writes strings containing a line feed between ''' quotes, even if the
+// string itself contains ''', which produces invalid TOML.
+// Fixed upstream in toml++ 3.5, so remove this when upgrading.
+bool breaks_literal_strings(const toml::node &node) {
+  if (auto table = node.as_table()) {
+    for (auto &&[key, value] : *table)
+      if (breaks_literal_strings(value))
+        return true;
+  } else if (auto array = node.as_array()) {
+    for (auto &&value : *array)
+      if (breaks_literal_strings(value))
+        return true;
+  } else if (auto string = node.as_string()) {
+    const std::string &str = string->get();
+    return str.find('\n') != std::string::npos &&
+           str.find("'''") != std::string::npos;
+  }
+  return false;
+}
+
 std::string dumps(py::dict object) {
   try {
     PROFILE_SCOPE("dumps.total");
@@ -105,7 +125,10 @@ std::string dumps(py::dict object) {
       t = pytomlpp::py_dict_to_toml_table(object);
     }
     std::stringstream ss;
-    ss << t;
+    auto flags = toml::toml_formatter::default_flags;
+    if (breaks_literal_strings(t))
+      flags &= ~toml::format_flags::allow_literal_strings;
+    ss << toml::toml_formatter{t, flags};
     return ss.str();
   } catch (const std::runtime_error &e) {
     throw py::type_error(e.what());

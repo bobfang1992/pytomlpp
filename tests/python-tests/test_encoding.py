@@ -79,3 +79,25 @@ def test_datetime_with_none_utcoffset_is_local():
     result = pytomlpp.loads(pytomlpp.dumps({"x": value, "y": [value]}))
     assert result == {"x": expected, "y": [expected]}
     assert result["x"].tzinfo is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["\n", "\n\n", "\na", "\r\na", "a\n", '\n"""', "\n'''", "'''\n", "a\n'''\"\"\"\\"],
+)
+def test_newlines_in_strings_survive(value):
+    data = {
+        "x": value,
+        "list": [value, [value]],
+        "inline": [1, {"y": value}],
+        "tables": [{"y": value}],
+        value: "key",
+    }
+    assert pytomlpp.loads(pytomlpp.dumps(data)) == data
+
+
+def test_ordinary_strings_keep_literal_quotes():
+    data = {"a": "plain", "b": "two\nlines", "c": "\nleading"}
+    assert pytomlpp.dumps(data) == (
+        "a = 'plain'\nb = '''two\nlines'''\nc = '''\n\nleading'''"
+    )
