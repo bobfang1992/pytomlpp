@@ -91,13 +91,16 @@ bool type_caster<toml::date_time>::load(handle src, bool) {
     py::object tz_info = src.attr("tzinfo");
 
     if (!tz_info.is_none()) {
-      toml::time_offset to;
       py::object time_delta = tz_info.attr("utcoffset")(src);
-      py::object total_seconds_object = time_delta.attr("total_seconds")();
-      int total_seconds = total_seconds_object.cast<py::int_>();
-      int total_minutes = total_seconds / 60;
-      to.minutes = total_minutes;
-      dt.offset = to;
+      // Python treats a datetime whose utcoffset() is None as naive.
+      if (!time_delta.is_none()) {
+        toml::time_offset to;
+        py::object total_seconds_object = time_delta.attr("total_seconds")();
+        int total_seconds = total_seconds_object.cast<py::int_>();
+        int total_minutes = total_seconds / 60;
+        to.minutes = total_minutes;
+        dt.offset = to;
+      }
     }
 
     dt.date = d;

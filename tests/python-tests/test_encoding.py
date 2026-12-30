@@ -1,0 +1,81 @@
+import datetime
+
+import pytest
+
+import pytomlpp
+
+
+def test_bools_in_list_stay_bools():
+    data = {"x": [True, False, 1, 0], "nested": [[True], {"y": [False]}]}
+    result = pytomlpp.loads(pytomlpp.dumps(data))
+    # True == 1 in Python, so compare the types through repr as well.
+    assert result == data
+    assert repr(result["x"]) == "[True, False, 1, 0]"
+    assert repr(result["nested"]) == "[[True], {'y': [False]}]"
+
+
+@pytest.mark.parametrize("value", [2**63 - 1, -(2**63)])
+def test_int64_limits_round_trip(value):
+    data = {"x": value, "y": [value]}
+    assert pytomlpp.loads(pytomlpp.dumps(data)) == data
+
+
+@pytest.mark.parametrize("value", [2**63, -(2**63) - 1, 10**33])
+@pytest.mark.parametrize("wrap", [lambda v: v, lambda v: [v]])
+def test_int_out_of_range(value, wrap):
+    with pytest.raises(OverflowError, match="64-bit"):
+        pytomlpp.dumps({"x": wrap(value)})
+
+
+def _self_referencing_dict():
+    data = {}
+    data["a"] = data
+    return data
+
+
+def _self_referencing_list():
+    items = []
+    items.append(items)
+    return {"a": items}
+
+
+def _indirect_cycle():
+    data = {}
+    data["a"] = [{"b": data}]
+    return data
+
+
+@pytest.mark.parametrize(
+    "make", [_self_referencing_dict, _self_referencing_list, _indirect_cycle]
+)
+def test_circular_reference(make):
+    with pytest.raises(ValueError, match="[Cc]ircular reference"):
+        pytomlpp.dumps(make())
+
+
+def test_shared_reference_is_not_circular():
+    table, items = {"v": 1}, [1, 2]
+    data = {"a": table, "b": table, "c": [table, table], "d": [items, items]}
+    assert pytomlpp.loads(pytomlpp.dumps(data)) == data
+
+
+def test_deeply_nested_tables_round_trip():
+    text = "[" + ".".join("a" * 1000) + "]\n"
+    result = pytomlpp.loads(pytomlpp.dumps(pytomlpp.loads(text)))
+    for _ in range(1000):
+        result = result["a"]
+    assert result == {}
+
+
+class _NoOffset(datetime.tzinfo):
+    def utcoffset(self, dt):
+        return None
+
+
+def test_datetime_with_none_utcoffset_is_local():
+    # Python treats a datetime whose utcoffset() is None as naive.
+    value = datetime.datetime(2020, 1, 2, 3, 4, 5, tzinfo=_NoOffset())
+    expected = value.replace(tzinfo=None)
+    result = pytomlpp.loads(pytomlpp.dumps({"x": value, "y": [value]}))
+    assert result == {"x": expected, "y": [expected]}
+    assert result["x"].tzinfo is None

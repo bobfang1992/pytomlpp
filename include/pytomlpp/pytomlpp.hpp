@@ -48,8 +48,18 @@ using namespace pybind11::literals;
 
 [[nodiscard]] py::list toml_array_to_py_list(toml::array &&);
 [[nodiscard]] py::dict toml_table_to_py_dict(toml::table &&);
-[[nodiscard]] toml::table py_dict_to_toml_table(const py::dict &);
-[[nodiscard]] toml::array py_list_to_toml_array(const py::list &);
+
+// The chain of containers currently being converted, innermost first.
+// Used to detect circular references, which would otherwise recurse forever.
+struct container_chain {
+  py::handle container;
+  const container_chain *parent;
+};
+
+[[nodiscard]] toml::table
+py_dict_to_toml_table(const py::dict &, const container_chain * = nullptr);
+[[nodiscard]] toml::array
+py_list_to_toml_array(const py::list &, const container_chain * = nullptr);
 
 struct DecodeError : public std::exception {
   std::string err_message;
