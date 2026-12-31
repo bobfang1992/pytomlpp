@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pytomlpp"
-version = "1.1.0"
+version = "1.1.1"
 description = "A python wrapper for toml++"
 readme = "README.md"
 license = {text = "MIT"}

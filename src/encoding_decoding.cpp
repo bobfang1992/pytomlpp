@@ -3,6 +3,33 @@
 
 PYTOMLPP_PUSH_OPTIMIZATIONS;
 
+namespace {
+// These throw error_already_set, not a pybind11 builtin exception: those derive
+// from std::runtime_error, which dumps() turns into a TypeError.
+int64_t py_int_to_int64(py::handle value) {
+  int overflow = 0;
+  long long result = PyLong_AsLongLongAndOverflow(value.ptr(), &overflow);
+  if (overflow != 0) {
+    PyErr_SetString(PyExc_OverflowError,
+                    "integer does not fit in a 64-bit signed TOML integer");
+    throw py::error_already_set();
+  }
+  if (result == -1 && PyErr_Occurred())
+    throw py::error_already_set();
+  return static_cast<int64_t>(result);
+}
+
+void check_circular_reference(py::handle container,
+                              const pytomlpp::container_chain *parent) {
+  for (; parent; parent = parent->parent) {
+    if (parent->container.is(container)) {
+      PyErr_SetString(PyExc_ValueError, "circular reference detected");
+      throw py::error_already_set();
+    }
+  }
+}
+} // namespace
+
 namespace pytomlpp {
 py::list toml_array_to_py_list(toml::array &&a) {
   py::list result(a.size());
@@ -30,7 +57,10 @@ py::dict toml_table_to_py_dict(toml::table &&t) {
   return result;
 }
 
-toml::array py_list_to_toml_array(const py::list &list) {
+toml::array py_list_to_toml_array(const py::list &list,
+                                  const container_chain *parent) {
+  check_circular_reference(list, parent);
+  const container_chain chain{list, parent};
   toml::array arr;
 
   auto PY_DATETIME_MODULE = py::module::import("datetime");
@@ -42,20 +72,21 @@ toml::array py_list_to_toml_array(const py::list &list) {
     if (py::isinstance<py::str>(it)) {
       std::string string_value = it.cast<py::str>();
       arr.push_back(std::move(string_value));
+    } else if (py::isinstance<py::bool_>(it)) {
+      // bool is a subclass of int in Python, so test bool before int.
+      bool bool_value = it.cast<py::bool_>();
+      arr.push_back(bool_value);
     } else if (py::isinstance<py::int_>(it)) {
-      int64_t int_value = it.cast<py::int_>();
+      int64_t int_value = py_int_to_int64(it);
       arr.push_back(int_value);
     } else if (py::isinstance<py::float_>(it)) {
       double float_value = it.cast<py::float_>();
       arr.push_back(float_value);
-    } else if (py::isinstance<py::bool_>(it)) {
-      bool bool_value = it.cast<py::bool_>();
-      arr.push_back(bool_value);
     } else if (py::isinstance<py::dict>(it)) {
-      toml::table t = py_dict_to_toml_table(it.cast<py::dict>());
+      toml::table t = py_dict_to_toml_table(it.cast<py::dict>(), &chain);
       arr.push_back(std::move(t));
     } else if (py::isinstance<py::list>(it)) {
-      toml::array a = py_list_to_toml_array(it.cast<py::list>());
+      toml::array a = py_list_to_toml_array(it.cast<py::list>(), &chain);
       arr.push_back(std::move(a));
     } else if (py::isinstance(it, datetime_class)) {
       // Order matters here.
@@ -78,7 +109,10 @@ toml::array py_list_to_toml_array(const py::list &list) {
   return arr;
 }
 
-toml::table py_dict_to_toml_table(const py::dict &object) {
+toml::table py_dict_to_toml_table(const py::dict &object,
+                                  const container_chain *parent) {
+  check_circular_reference(object, parent);
+  const container_chain chain{object, parent};
   toml::table t;
 
   auto PY_DATETIME_MODULE = py::module::import("datetime");
@@ -100,7 +134,7 @@ toml::table py_dict_to_toml_table(const py::dict &object) {
       auto insert = t.insert_or_assign(std::move(key_string), bool_value);
       insert_ok = insert.second;
     } else if (py::isinstance<py::int_>(value)) {
-      int64_t int_value = value.cast<py::int_>();
+      int64_t int_value = py_int_to_int64(value);
       auto insert = t.insert_or_assign(std::move(key_string), int_value);
       insert_ok = insert.second;
     } else if (py::isinstance<py::float_>(value)) {
@@ -112,12 +146,14 @@ toml::table py_dict_to_toml_table(const py::dict &object) {
       auto insert = t.insert_or_assign(std::move(key_string), string_value);
       insert_ok = insert.second;
     } else if (py::isinstance<py::dict>(value)) {
-      toml::table table_value = py_dict_to_toml_table(value.cast<py::dict>());
+      toml::table table_value =
+          py_dict_to_toml_table(value.cast<py::dict>(), &chain);
       auto insert =
           t.insert_or_assign(std::move(key_string), std::move(table_value));
       insert_ok = insert.second;
     } else if (py::isinstance<py::list>(value)) {
-      toml::array array_value = py_list_to_toml_array(value.cast<py::list>());
+      toml::array array_value =
+          py_list_to_toml_array(value.cast<py::list>(), &chain);
       auto insert =
           t.insert_or_assign(std::move(key_string), std::move(array_value));
       insert_ok = insert.second;

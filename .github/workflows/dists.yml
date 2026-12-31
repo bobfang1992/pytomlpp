@@ -20,6 +20,8 @@ jobs:
         include:
           - name: Build wheels on Linux
             os: ubuntu-latest
+          - name: Build wheels on Linux ARM64
+            os: ubuntu-24.04-arm
           - name: Build wheels on MacOS
             os: macos-latest
           - name: Build wheels on Windows
@@ -51,14 +53,15 @@ jobs:
 
       - name: Install cibuildwheel
         run: |
-          python -m pip install cibuildwheel==3.0.0
+          python -m pip install cibuildwheel==3.4.1
 
       - name: Build wheels
         env:
           # Skip building on Python 2.7, 3.6, 3.7 (EOL)
           # Additionally, skip 32-bit Windows for now as MSVC needs seperate setup with different toolchain to do this
           # Refer: https://cibuildwheel.readthedocs.io/en/stable/cpp_standards/#windows-and-python-27
-          CIBW_SKIP: "cp36-* cp37-* pp37-* *-win32"
+          # Also skip free-threaded builds: the extension doesn't declare support for running without the GIL
+          CIBW_SKIP: "cp36-* cp37-* pp37-* cp31?t-* *-win32"
           CIBW_BEFORE_TEST: pip install -r tests/requirements.txt
           CIBW_TEST_COMMAND: pytest {project}/tests
           CIBW_ARCHS_MACOS: "x86_64 universal2 arm64" # build on M1 chip
