@@ -19,9 +19,9 @@
 #define TOML_LANG_MAJOR 1
 #define TOML_LANG_MINOR 0
 #define TOML_LANG_PATCH 0
-// One limit now covers both arrays (previously 256) and dotted keys (1024).
-// Keep accepting everything that parsed before.
-#define TOML_MAX_NESTED_VALUES 1024
+// Same depth for arrays as toml++ 3.4. Going much higher overflows the 128 KiB
+// stack that threads get on musl (Alpine), so malicious input could crash us.
+#define TOML_MAX_NESTED_VALUES 256
 #ifdef __APPLE__
 #define TOML_INT_CHARCONV 0
 #endif

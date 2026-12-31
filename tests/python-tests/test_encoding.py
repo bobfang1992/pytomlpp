@@ -61,9 +61,9 @@ def test_shared_reference_is_not_circular():
 
 
 def test_deeply_nested_tables_round_trip():
-    text = "[" + ".".join("a" * 1000) + "]\n"
+    text = "[" + ".".join("a" * 250) + "]\n"
     result = pytomlpp.loads(pytomlpp.dumps(pytomlpp.loads(text)))
-    for _ in range(1000):
+    for _ in range(250):
         result = result["a"]
     assert result == {}
 
@@ -106,13 +106,19 @@ def test_ordinary_strings_keep_literal_quotes():
 
 @pytest.mark.parametrize("in_thread", [False, True])
 def test_nesting_limit_is_enforced_without_crashing(in_thread):
-    # Threads have a smaller stack than the main thread on some platforms.
+    # Threads can have a small stack: only 128 KiB on musl.
     def check():
-        array = "[" * 1000 + "]" * 1000
-        assert pytomlpp.loads(pytomlpp.dumps(pytomlpp.loads("x = " + array)))
-        for opening in ("[", "{a = "):
+        assert pytomlpp.loads("x = " + "[" * 250 + "]" * 250)
+        assert pytomlpp.loads("x = " + "{a = " * 250 + "1" + "}" * 250)
+        assert pytomlpp.loads("[" + ".".join("a" * 250) + "]")
+        for text in (
+            "x = " + "[" * 100000,
+            "x = " + "{a = " * 100000,
+            "[" + ".".join("a" * 100000) + "]",
+            ".".join("a" * 100000) + " = 1",
+        ):
             with pytest.raises(pytomlpp.DecodeError):
-                pytomlpp.loads("x = " + opening * 100000)
+                pytomlpp.loads(text)
 
     if in_thread:
         with ThreadPoolExecutor(1) as pool:
