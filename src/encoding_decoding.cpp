@@ -19,17 +19,6 @@ int64_t py_int_to_int64(py::handle value) {
   return static_cast<int64_t>(result);
 }
 
-// toml++ writes any string value containing a line feed as a multi-line string,
-// without accounting for TOML dropping a line feed right after the opening
-// quotes. Give it an extra one to drop so that the value survives.
-// Fixed upstream in toml++ 3.5, so remove this when upgrading.
-std::string py_str_to_toml_string(py::handle value) {
-  std::string result = value.cast<py::str>();
-  if (!result.empty() && result.front() == '\n')
-    result.insert(result.begin(), '\n');
-  return result;
-}
-
 void check_circular_reference(py::handle container,
                               const pytomlpp::container_chain *parent) {
   for (; parent; parent = parent->parent) {
@@ -81,7 +70,7 @@ toml::array py_list_to_toml_array(const py::list &list,
 
   for (auto &&it : list) {
     if (py::isinstance<py::str>(it)) {
-      std::string string_value = py_str_to_toml_string(it);
+      std::string string_value = it.cast<py::str>();
       arr.push_back(std::move(string_value));
     } else if (py::isinstance<py::bool_>(it)) {
       // bool is a subclass of int in Python, so test bool before int.
@@ -153,7 +142,7 @@ toml::table py_dict_to_toml_table(const py::dict &object,
       auto insert = t.insert_or_assign(std::move(key_string), float_value);
       insert_ok = insert.second;
     } else if (py::isinstance<py::str>(value)) {
-      std::string string_value = py_str_to_toml_string(value);
+      std::string string_value = value.cast<py::str>();
       auto insert = t.insert_or_assign(std::move(key_string), string_value);
       insert_ok = insert.second;
     } else if (py::isinstance<py::dict>(value)) {

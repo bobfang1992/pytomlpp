@@ -15,6 +15,13 @@
 // toml++ config
 #define TOML_ENABLE_WINDOWS_COMPAT 0
 #define TOML_HEADER_ONLY 0
+// Stay on TOML 1.0, which is what the standard library's tomllib reads
+#define TOML_LANG_MAJOR 1
+#define TOML_LANG_MINOR 0
+#define TOML_LANG_PATCH 0
+// One limit now covers both arrays (previously 256) and dotted keys (1024).
+// Keep accepting everything that parsed before.
+#define TOML_MAX_NESTED_VALUES 1024
 #ifdef __APPLE__
 #define TOML_INT_CHARCONV 0
 #endif

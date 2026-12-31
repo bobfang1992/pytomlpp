@@ -1,4 +1,5 @@
 import datetime
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -101,3 +102,20 @@ def test_ordinary_strings_keep_literal_quotes():
     assert pytomlpp.dumps(data) == (
         "a = 'plain'\nb = '''two\nlines'''\nc = '''\n\nleading'''"
     )
+
+
+@pytest.mark.parametrize("in_thread", [False, True])
+def test_nesting_limit_is_enforced_without_crashing(in_thread):
+    # Threads have a smaller stack than the main thread on some platforms.
+    def check():
+        array = "[" * 1000 + "]" * 1000
+        assert pytomlpp.loads(pytomlpp.dumps(pytomlpp.loads("x = " + array)))
+        for opening in ("[", "{a = "):
+            with pytest.raises(pytomlpp.DecodeError):
+                pytomlpp.loads("x = " + opening * 100000)
+
+    if in_thread:
+        with ThreadPoolExecutor(1) as pool:
+            pool.submit(check).result()
+    else:
+        check()
